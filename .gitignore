@@ -1,0 +1,37 @@
+# Virtual environments
+.venv/
+venv/
+env/
+
+# Python caches
+__pycache__/
+*.py[cod]
+*$py.class
+.pytest_cache/
+.mypy_cache/
+
+# Jupyter
+.ipynb_checkpoints/
+*.ipynb_checkpoints
+
+# Data & media artifacts (keep folder structure + compact 2026 extracted datasets for video-free runs)
+data/raw/*
+data/processed/*
+data/videos/*
+!data/raw/.gitkeep
+!data/raw/lhp_2026_all_home_events.parquet
+!data/raw/lhp_2026_starters.parquet
+!data/processed/.gitkeep
+!data/processed/lhp_2026_dataset.npz
+!data/processed/lhp_2026_dataset_7ch.npz
+!data/processed/lhp_2026_manifest.parquet
+!data/processed/lhp_2026_v2_eval.npz
+!data/processed/lhp_2026_lopo_eval.npz
+!data/processed/lhp_2026_single_channel_auc.parquet
+!data/processed/lhp_2026_premotion_features.parquet
+!data/videos/.gitkeep
+
+# OS & editor files
+.DS_Store
+.vscode/
+.idea/

@@ -1,0 +1,136 @@
+\documentclass[sigplan,nonacm]{acmart}
+
+\usepackage{amsmath}
+\usepackage{booktabs}
+\usepackage{graphicx}
+
+\geometry{top=0.66in, bottom=0.68in, left=0.66in, right=0.66in, columnsep=0.24in}
+\setlength{\textfloatsep}{5pt plus 1pt minus 2pt}
+\setlength{\dbltextfloatsep}{5pt plus 1pt minus 2pt}
+\setlength{\intextsep}{4pt plus 1pt minus 2pt}
+\setlength{\abovecaptionskip}{2pt}
+\setlength{\belowcaptionskip}{0pt}
+\makeatletter
+\renewcommand\section{\@startsection{section}{1}{\z@}%
+  {-6pt \@plus -2pt \@minus -1pt}%
+  {3pt \@plus 1pt}%
+  {\@secfont}}
+\renewcommand\paragraph{\@startsection{paragraph}{4}{\parindent}%
+  {3pt \@plus 1pt \@minus 1pt}%
+  {-0.5em}%
+  {\@parfont}}
+\g@addto@macro\normalsize{%
+  \setlength\abovedisplayskip{3.5pt plus 1pt minus 1pt}%
+  \setlength\belowdisplayskip{3.5pt plus 1pt minus 1pt}%
+  \setlength\abovedisplayshortskip{2pt plus 1pt minus 1pt}%
+  \setlength\belowdisplayshortskip{2pt plus 1pt minus 1pt}%
+}
+\makeatother
+
+\title{Caught Leaning: Sequential Bayesian Inference of Pickoff Tells from Broadcast Video}
+
+\author{Cutter Renowden}
+\affiliation{%
+  \institution{Yale University}
+  \city{New Haven}
+  \state{Connecticut}
+  \country{USA}
+}
+\email{cutter.renowden@yale.edu}
+
+\begin{document}
+
+\begin{abstract}
+Before a Major League Baseball game, batters will study the mechanics of the pitcher to help them know when to steal. Moreover, pitchers and their staff will review their film to see if they are tipping any information. In this study, I use a hierarchical Bayesian model with Markov Chain Monte Carlo (MCMC) to analyze the biomechanics of different left-handed starting pitchers to identify signals that show the pitcher's intent to pick off to first base before it is made obvious. This method and model allow both batters to identify tells, and pitchers to know what to correct. Across 658 clips from 30 different left-handed starters, the model reaches 0.84 ROC-AUC by 0.30\,s (and 0.93 by 0.70\,s) on the test set, showing that while certain biomechanical features can be used to predict pickoff moves before it is made obvious, the specific tell varies across individual pitchers.
+\end{abstract}
+
+\maketitle
+
+\section{Introduction}
+Left-handed pitchers have a much more deceptive pickoff move to first base than right-handed pitchers since they face it directly and can throw without disengaging from the rubber. Because Major League Baseball (MLB) broadcasts use fixed cameras at each stadium, a natural question arises: is it possible to probabilistically detect left-handed pickoff intent directly from broadcast video before peak leg lift, and determine the specific biomechanical cues that leak the most information?
+
+Several factors make this question challenging. Pickoffs are rare (roughly 3.9\% of plays with a runner on first base), and limited attempts per season combined with varied delivery mechanics make analyzing pitchers independently difficult. Lastly, the pitcher's intent is revealed sequentially before the delivery finishes. A hierarchical model addresses this data shortage and variability via a prior on pitcher-specific parameters, and posterior sampling allows us to update the pickoff probability as time progresses.
+
+In this analysis, I extract 7 body-scaled biomechanical features from broadcast video using RTMPose~\cite{jiang2023rtmpose} across 658 clips from 30 left-handed starters in the 2026 MLB season, fit a hierarchical Gaussian Process (GP) model sampled via PyMC's NUTS~\cite{abrilpla2023pymc,hoffman2014nuts}, and evaluate predictions sequentially on unseen clips (achieving 0.84 ROC-AUC by 0.30\,s and 0.93 by 0.70\,s). I also measure how quickly the population prior adapts to new pitchers (0.69 to 0.92 ROC-AUC after three pickoffs) and identify the most significant tells for each starter.
+
+\section{Data and Pose Extraction Pipeline}
+Plays were identified from the official MLB Stats API via the \texttt{MLB-StatsAPI} Python library across 588 home games from the 2026 regular season for left-handed starting pitchers, giving 19,154 throws from the stretch with a runner on first base and 752 pickoff attempts. Pitchers were analyzed at their home stadium so that the center-field camera position and viewing angle were held fixed for each pitcher. Video clips were downloaded from Baseball Savant's \texttt{sporty-videos} endpoint, queried by play ID.
+
+For each clip, I use \texttt{YOLOX-m}, a small object-detection model, to get the bounding box of the pitcher. Then, I use \texttt{RTMPose-x} to extract 26 body and foot locations per frame. I find the start of the pitcher's motion by finding the sudden acceleration of the pitcher's lead leg, then walking backwards until the pitcher is in a stable set position, normalizing the start of motion to $t = 0$. Moreover, I normalize coordinates by torso length, anchor them to the set position, and resample onto 22 frames ($t = 0.00$--$0.70$\,s at 30\,Hz) to get seven features: lead knee lift, hip width, shoulder width, lead foot angle, back foot angle, lead ankle drift, and head turn.
+
+I cleaned the data by removing clips where the pitcher does not come set, where the broadcast starts mid-motion or cuts away too early, or where the skeleton extraction has poor confidence (Figure~\ref{fig:pipeline}). This resulted in 658 clips with 280 pickoffs and 378 pitches across the 30 pitchers.
+
+\begin{figure}[H]
+  \centering
+  \includegraphics[width=0.84\linewidth]{figures/fig_pipeline.png}
+  \caption{Left: Skeleton extraction. Right: Quality control breakdown.}
+  \label{fig:pipeline}
+\end{figure}
+
+\begin{figure*}[t]
+  \centering
+  \includegraphics[width=0.92\textwidth]{figures/fig_results.png}
+  \caption{(a) Starter tells before peak. (b) Posterior variance breakdown. (c) Reid Detmers' lead foot angle (his biggest tell) and predicted pickoff odds.}
+  \label{fig:results}
+\end{figure*}
+
+\section{Hierarchical Generative Model}
+
+Prior to the pitcher moving (i.e. $t < 0$), the likelihood of a pickoff is a function of the state of the game, namely number of disengagements, the count, and the pitcher's pickoff tendencies. I model the pre-motion probability $\pi_n$ via a hierarchical logistic regression with a league baseline $a_0$ and pitcher-specific deviations $a_j \sim \mathcal{N}(a_0, \sigma_a^2)$:
+\begin{equation}
+  \begin{aligned}
+    \pi_n = \sigma\bigl(&a_{j(n)} + b_1 \mathbb{I}(d_n{=}1) + b_2 \mathbb{I}(d_n{\ge}2) \\
+    &+ b_{\text{b}}(\text{balls}_n{-}1) + b_{\text{s}}(\text{strikes}_n{-}1)\bigr),
+  \end{aligned}
+\end{equation}
+where $\sigma(\cdot)$ is the sigmoid function, $d_n$ is the number of prior disengagements in the plate appearance, $\mathbb{I}(\cdot)$ is the indicator function, and $a_j \in \mathbb{R}$ is a learned scalar intercept that pulls odds toward the league baseline $a_0$ for pitchers with low sample size.
+
+Next, for clip $n$ of pitcher $j(n)$ with outcome $y_n \in \{0, 1\}$ corresponding to pitch (0) and pickoff (1), let $X_n \in \mathbb{R}^{T \times D}$ be the trajectory of biomechanical features over time, with $T = 22$ frames and $D=7$ features. I model each pitcher's mean trajectory as a weighted sum of $K = 6$ smooth basis functions $\Phi \in \mathbb{R}^{T \times K}$ (following de Boor~\cite{deboor1978splines}), reducing 22 frames to a regression on 6 weights:
+\begin{equation}
+  w_{j,d} \sim \mathcal{N}(\mu_{w,d},\, \sigma_{w,d}^2 I_K), \qquad
+  \delta_{j,d} \sim \mathcal{N}(\mu_{\delta,d},\, \sigma_{\delta,d}^2 I_K),
+\end{equation}
+where $w_{j,d} \in \mathbb{R}^K$ are pitcher $j$'s normal pitch weights for feature $d$ and $\delta_{j,d} \in \mathbb{R}^K$ is the pickoff shift added when $y_n = 1$. Put together, the mean trajectory for clip $n$ is
+\begin{equation}
+  \mu_n = \Phi \cdot \bigl(w_{j(n)} + y_n \delta_{j(n)}\bigr),
+\end{equation}
+with learned between-pitcher variances $\sigma_{w,d}^2$ and $\sigma_{\delta,d}^2$. This allows the regression to learn the mean trajectory for both pitches and pickoffs.
+
+Since certain joints move together, counting each frame and feature as independent data points would cause double-counting of correlated motions, resulting in overestimated confidence. Therefore, I split the $22 \times 7$ trajectory matrix into two sub-matrix blocks: block $B$ ($22 \times 5$) for the five body and head features, and block $F$ ($22 \times 2$) for the two foot angles, since I expected the foot angles to exhibit different temporal noise patterns than the body and head. Combining them gives a block-diagonal covariance matrix where each part $b \in \{B, F\}$ can learn its own GP covariance matrix $\Sigma_{\text{time},b} \otimes \Sigma_{\text{feat},b}$:
+\begin{equation}
+  \Sigma_{\text{time},b}(t, t') = \gamma_b^2 (\Phi \Phi^\top)_{t,t'} + \rho_b^{|t - t'|}.
+\end{equation}
+Here, $\gamma_b^2 (\Phi \Phi^\top)_{t,t'}$ captures smooth clip-to-clip shape variation and $\rho_b^{|t - t'|}$ makes frames close in time correlated. Separately, $\Sigma_{\text{feat},b}$ is a learned $5 \times 5$ or $2 \times 2$ covariance matrix capturing how different joints move together.
+
+However, when a runner is on first base, some pitchers tend to use slightly modified trajectories, one such example being a slide-step throw. Therefore, I model each clip as a mixture model of a standard delivery and a quick delivery so that the model can learn trajectories for two different types of pitches home, with the quick delivery being limited to having a strictly lower mid-delivery maximum knee lift. I then softly match each clip to the mode that fits it best when analyzing.
+
+Finally, I did inference on the posterior via a Monte Carlo sampling algorithm implemented using PyMC's No-U-Turn Sampler~\cite{abrilpla2023pymc,hoffman2014nuts}. When analyzing a new clip $n$ at frame $t$, I evaluate how well the observed motion matches the pitcher's pickoff motion distribution versus their pitch motion distribution across the posterior samples, and average them to get the frame-by-frame likelihoods. Then, I used Bayes' rule with the prior probability $\pi_n$ to get the posterior probability $\hat{p}_n(t)$:
+\begin{equation}
+  {\small \hat{p}_n(t) = \frac{\pi_n p(X_{n,1:t} \mid \text{pickoff})}{\pi_n p(X_{n,1:t} \mid \text{pickoff}) + (1{-}\pi_n) p(X_{n,1:t} \mid \text{pitch})}.}
+\end{equation}
+Moreover, since the league-wide prior on weights and pickoff likelihoods are Gaussian, I use Gaussian conjugacy to smoothly update a pitcher not seen during training from the league-wide prior to their pitcher-specific posterior without having to resample.
+
+\section{Results}
+
+On the test clips, analyzing the prior gives 0.68 ROC-AUC at $t = 0\text{ s}$ (from game context alone). However, AUC rises quickly once the pitcher starts moving ($t>0$), reaching 0.83 by 0.20\,s, 0.84 by 0.30\,s, and 0.93 by 0.70\,s. Since 0.30\,s is still before peak leg lift (before the move becomes obvious to a runner), this shows that the model detects pickoff intent early. On unseen pitchers, Gaussian conjugacy raises ROC-AUC at 0.70\,s from 0.69 to 0.92 after seeing three pickoffs.
+
+Moreover, the model can show which features give the most information about pickoff intent. The variance decomposition (Figure~\ref{fig:results}b) shows that pitcher-specific pickoff tells account for 33\% of lead knee lift variation, 32\% of shoulder width, and 16\% of lead ankle position, whereas back foot angle (97\%) and head turn (79\%) are mainly a result of frame-to-frame noise. On the 18 left-handed pitchers with at least 10 pickoffs and 10 pitches analyzed, at $t = 0.33\text{ s}$ (Figure~\ref{fig:results}a), several pitchers have strong, specific tells: Reid Detmers (0.99 AUC; lead foot opens $32.6^\circ$ further toward first base, Figure~\ref{fig:results}c), Andrew Abbott (0.96; lead knee lifts 0.15 torso-lengths lower), and Framber Valdez (0.95; lead ankle shifts 0.34 torso-lengths closer to first with an earlier head turn at 0.20\,s), contrasting with deceptive starters like Matthew Boyd (0.66) where the model is more uncertain.
+
+Therefore, pitching staff can use the model to identify which pitchers are tipping their move early and which features are giving them away, and hitting coaches can teach their players to identify these tells to help them steal bases.
+
+\section{Related Work}
+Early studies of left-handed pickoff moves were done in a laboratory setting using motion tracking on a handful of pitchers, finding that upper-torso rotation and velocities differ between pickoffs and pitches home~\cite{fortenbaugh2004deliveries,fortenbaugh2006angular}. However, this was limited, as it was done in a contrived setting. More recently, Bright et al.~\cite{bright2026pitch} applied broadcast video pose estimation to pitch tipping, identifying joint tells across MLB deliveries. This work extends their framework from pitch tipping to pickoff tipping for left-handed pitchers, using a hierarchical Bayesian model~\cite{gelman2013bda}.
+
+\section{Limitations and Future Work}
+Further work would involve finding more camera angles, since attempting to estimate 3D position from a 2D camera frame introduces uncertainty and potentially inaccurate information. Moreover, I would extend the results to include right-handed pitchers, looking for tells that are different from left-handed pitchers since their pickoff move is much different. Moreover, since pickoffs are rare, the amount of data is small. Given more time, I would attempt to extend the model by looking at multiple seasons of data to get a better estimate of the pitcher-specific parameters.
+
+
+\section*{Contributions}
+The sole contributor was Cutter Renowden.
+
+\section*{AI Disclosure}
+I used an AI-native editor to write the code, namely, Cursor. I continuously tasked it with writing specific, small functionality, one at a time, and verified that the code was working as expected by running the code and checking the results. I also read over the code to ensure that it was sensible. I also talked to AI to make sure my ideas were sensible before attempting to implement them.
+\bibliographystyle{ACM-Reference-Format}
+\bibliography{references}
+
+\end{document}
