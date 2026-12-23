@@ -1,3 +1,5 @@
+[Pickoff Inference](https://renowden.dev/projects/pickoff-inference)
+
 Final project for Probabilistic Programming.
 
 Code is modular and organized across src/, scripts/, and notebooks/. Install dependencies with pip install -r requirements.txt. The extracted 2026 pose dataset (data/processed/lhp_2026_dataset_7ch.npz) and game events (data/raw/lhp_2026_all_home_events.parquet) are included, so you can reproduce the modeling results without downloading videos by running python scripts/fit_lhp_2026_models.py, or run the notebooks in order (01 through 06) to see all plots and results. Run ./scripts/build_report.sh to rebuild report.pdf.
