@@ -419,11 +419,11 @@ def _render_grid_top_header(
     t_disp = 0.0 if abs(t_now) < 1e-4 else t_now
     fig.text(
         0.50, 0.74,
-        f"{pitcher_name}: comparing three unseen pitches and three unseen pickoffs",
+        f"{pitcher_name}: comparing three test pitches and three test pickoffs",
         va="center", ha="center", fontsize=11.2, color="#111111", fontweight="bold",
     )
     fig.text(0.50, 0.24, f"t = {t_disp:+.2f} s", va="center", ha="center", fontsize=9.8, color="#444444")
-    fig.text(0.012, 0.24, "Three unseen pitches", va="center", ha="left", fontsize=9.8, color="#3b6e9c", fontweight="bold")
+    fig.text(0.012, 0.24, "Three test pitches", va="center", ha="left", fontsize=9.8, color="#3b6e9c", fontweight="bold")
     fig.canvas.draw()
     buf = np.asarray(fig.canvas.buffer_rgba(), dtype=np.uint8)
     plt.close(fig)
@@ -483,12 +483,28 @@ def _draw_grid_cell(
     ]
     confs = [float(row[f"{n}_conf"]) for n in HALPE26_NAMES]
 
+    # Body skeleton (white, matching fig_pipeline.png)
     for a, b in BODY_EDGES:
         if confs[a] >= 0.35 and confs[b] >= 0.35:
-            cv2.line(pane, pts[a], pts[b], (220, 220, 220), 1, cv2.LINE_AA)
+            cv2.line(pane, pts[a], pts[b], (245, 245, 245), 2, cv2.LINE_AA)
+    for ji in range(5, 20):
+        if confs[ji] >= 0.35:
+            cv2.circle(pane, pts[ji], 2, (245, 245, 245), -1, cv2.LINE_AA)
+
+    # Feet markers (red-orange edges + dots, matching Eduardo Rodriguez fig_pipeline.png)
+    foot_bgr = (34, 87, 255)  # #FF5722 in BGR
     for a, b in FOOT_EDGES:
         if confs[a] >= 0.35 and confs[b] >= 0.35:
-            cv2.line(pane, pts[a], pts[b], (210, 210, 210), 1, cv2.LINE_AA)
+            cv2.line(pane, pts[a], pts[b], foot_bgr, 2, cv2.LINE_AA)
+    for ji in range(20, 26):
+        if confs[ji] >= 0.35:
+            cv2.circle(pane, pts[ji], 3, foot_bgr, -1, cv2.LINE_AA)
+
+    # Head markers (blue dots on nose/eyes/ears, matching Eduardo Rodriguez fig_pipeline.png)
+    head_bgr = (255, 144, 30)  # #1E90FF in BGR
+    for ji in range(0, 5):
+        if confs[ji] >= 0.35:
+            cv2.circle(pane, pts[ji], 3, head_bgr, -1, cv2.LINE_AA)
 
     if t_now >= 0.05 and highlight_joints:
         if len(highlight_joints) == 2 and confs[highlight_joints[0]] >= 0.35 and confs[highlight_joints[1]] >= 0.35:
@@ -552,16 +568,16 @@ def _render_trend_strip(
         for i in range(len(pitch_vals)):
             y_now = float(np.interp(t_now, t_m, pitch_vals[i]))
             y_h = np.append(pitch_vals[i, mask_m], y_now)
-            ax1.plot(t_h, y_h, color=col_pitch, lw=2.0, alpha=0.88, zorder=3, label="3 unseen pitches" if i == 0 else None)
+            ax1.plot(t_h, y_h, color=col_pitch, lw=2.0, alpha=0.88, zorder=3, label="3 test pitches" if i == 0 else None)
             ax1.scatter([t_now], [y_now], color=col_pitch, s=24, zorder=5)
         for i in range(len(pick_vals)):
             y_now = float(np.interp(t_now, t_m, pick_vals[i]))
             y_h = np.append(pick_vals[i, mask_m], y_now)
-            ax1.plot(t_h, y_h, color=col_pick, lw=2.0, alpha=0.92, zorder=4, label="3 unseen pickoffs" if i == 0 else None)
+            ax1.plot(t_h, y_h, color=col_pick, lw=2.0, alpha=0.92, zorder=4, label="3 test pickoffs" if i == 0 else None)
             ax1.scatter([t_now], [y_now], color=col_pick, s=24, zorder=5)
     else:
-        ax1.plot([], [], color=col_pitch, lw=2.0, label="3 unseen pitches")
-        ax1.plot([], [], color=col_pick, lw=2.0, label="3 unseen pickoffs")
+        ax1.plot([], [], color=col_pitch, lw=2.0, label="3 test pitches")
+        ax1.plot([], [], color=col_pick, lw=2.0, label="3 test pickoffs")
 
     ax1.set_xlim(-0.02, 0.68)
     ax1.set_ylim(lo_y - pad_y, hi_y + pad_y * 1.05)
@@ -592,19 +608,19 @@ def _render_trend_strip(
     for i in range(len(p0_full)):
         y_now = float(np.interp(t_now, t_full, p0_full[i]))
         y_h = np.append(p0_full[i, mask_p], y_now)
-        ax2.plot(t_ph, y_h, color=col_pitch, lw=1.9, alpha=0.82, label="3 unseen pitches" if i == 0 else None)
+        ax2.plot(t_ph, y_h, color=col_pitch, lw=1.9, alpha=0.82, label="3 test pitches" if i == 0 else None)
         ax2.scatter([t_now], [y_now], color=col_pitch, s=24, zorder=5)
     for i in range(len(p1_full)):
         y_now = float(np.interp(t_now, t_full, p1_full[i]))
         y_h = np.append(p1_full[i, mask_p], y_now)
-        ax2.plot(t_ph, y_h, color=col_pick, lw=1.9, alpha=0.88, label="3 unseen pickoffs" if i == 0 else None)
+        ax2.plot(t_ph, y_h, color=col_pick, lw=1.9, alpha=0.88, label="3 test pickoffs" if i == 0 else None)
         ax2.scatter([t_now], [y_now], color=col_pick, s=24, zorder=5)
 
     ax2.set_xlim(-0.25, 0.68)
     ax2.set_ylim(-1.0, ymax)
     ax2.set_xlabel("Seconds after motion starts", fontsize=8.8, color="#333333")
     ax2.set_ylabel("Predicted pickoff chance (%)", fontsize=8.8, color="#333333")
-    ax2.set_title("Model Pickoff Chance Across All 6 Unseen Clips", fontsize=9.8, color="#222222", pad=14)
+    ax2.set_title("Model Pickoff Chance Across All 6 Test Clips", fontsize=9.8, color="#222222", pad=14)
     ax2.legend(loc="upper left", fontsize=8.0, frameon=False)
     ax2.grid(axis="y", color="#eeeeee", lw=0.8)
     for sp in ("top", "right"):
@@ -706,7 +722,7 @@ def render_trend_grid_demo(
     for t_raw in t_timeline:
         t_now = 0.0 if abs(t_raw) < 1e-4 else float(t_raw)
         h0 = _render_grid_top_header(pitcher_name, t_now, height=66)
-        h1 = _render_row_label_strip("Three unseen pickoffs", color="#b8443a", height=30)
+        h1 = _render_row_label_strip("Three test pickoffs", color="#b8443a", height=30)
         row0 = np.hstack([
             _draw_grid_cell(caps0[0], dfs0[0], t_now, crops0[0], hl_joints, (156, 110, 59)),
             sep_v,
