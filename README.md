@@ -1,4 +1,4 @@
-[Pickoff Inference](https://renowden.dev/projects/pickoff-inference)
+View the project at renowden.dev: [Pickoff Inference](https://renowden.dev/projects/pickoff-inference)
 
 Final project for Probabilistic Programming.
 
